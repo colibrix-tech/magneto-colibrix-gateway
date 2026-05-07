@@ -1,0 +1,17 @@
+<?php
+/** @var \Colibrix\Gateway\Block\Message $block */
+$message = $block->escapeHtml($block->getMessage());
+$statusClass = $block->isError() ? 'message-error error' : 'message-success success';
+?>
+<div class="page messages">
+    <div class="message <?= $block->escapeHtmlAttr($statusClass) ?>">
+        <div><?= $message ?></div>
+    </div>
+</div>
+<div class="actions-toolbar">
+    <div class="primary">
+        <a class="action primary" href="<?= $block->escapeUrl($block->getUrl('checkout/cart')) ?>">
+            <span><?= $block->escapeHtml(__('Back to cart')) ?></span>
+        </a>
+    </div>
+</div>

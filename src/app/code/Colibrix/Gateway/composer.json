@@ -1,0 +1,17 @@
+{
+    "name": "colibrix/module-gateway",
+    "description": "Colibrix Gateway payment module for Magento 2.4.x",
+    "type": "magento2-module",
+    "version": "2.4.0",
+    "license": [
+        "proprietary"
+    ],
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "Colibrix\\Gateway\\": ""
+        }
+    }
+}

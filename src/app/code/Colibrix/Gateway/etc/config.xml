@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <payment>
+            <colibrix_gateway>
+                <api_base_url>https://mapi.new.acq.mellifera.dev</api_base_url>
+                <test_mode>0</test_mode>
+                <debug_mode>0</debug_mode>
+            </colibrix_gateway>
+            <colibrix_card>
+                <active>0</active>
+                <model>Colibrix\Gateway\Model\Method\Card</model>
+                <title>Colibrix Gateway Card</title>
+                <description>Pay by card via Colibrix Gateway.</description>
+                <sort_order>150</sort_order>
+                <payment_action>order</payment_action>
+                <allowspecific>0</allowspecific>
+                <can_use_checkout>1</can_use_checkout>
+                <can_use_internal>0</can_use_internal>
+            </colibrix_card>
+            <colibrix_apm>
+                <active>0</active>
+                <model>Colibrix\Gateway\Model\Method\Apm</model>
+                <title>Colibrix Gateway Bank Transfer</title>
+                <description>Pay via alternative payment method at Colibrix Gateway.</description>
+                <sort_order>151</sort_order>
+                <payment_action>order</payment_action>
+                <allowspecific>0</allowspecific>
+                <can_use_checkout>1</can_use_checkout>
+                <can_use_internal>0</can_use_internal>
+            </colibrix_apm>
+        </payment>
+    </default>
+</config>

@@ -1,0 +1,99 @@
+services:
+  app:
+    build:
+      context: ./docker/php
+    container_name: colibrix-magento2-24x-app
+    depends_on:
+      db:
+        condition: service_healthy
+      opensearch:
+        condition: service_started
+      redis:
+        condition: service_started
+    ports:
+      - "8247:80"
+    environment:
+      MAGENTO_DIST_URL: ${MAGENTO_DIST_URL:-https://github.com/magento/magento2/archive/refs/tags/2.4.7-p1.tar.gz}
+      MAGENTO_BASE_URL: ${MAGENTO_BASE_URL:-http://localhost:8247/}
+      MAGENTO_BACKEND_FRONTNAME: ${MAGENTO_BACKEND_FRONTNAME:-admin}
+      MAGENTO_ADMIN_FIRSTNAME: ${MAGENTO_ADMIN_FIRSTNAME:-Admin}
+      MAGENTO_ADMIN_LASTNAME: ${MAGENTO_ADMIN_LASTNAME:-User}
+      MAGENTO_ADMIN_EMAIL: ${MAGENTO_ADMIN_EMAIL:-admin@example.com}
+      MAGENTO_ADMIN_USER: ${MAGENTO_ADMIN_USER:-admin}
+      MAGENTO_ADMIN_PASSWORD: ${MAGENTO_ADMIN_PASSWORD:-Admin123!}
+      MAGENTO_LANGUAGE: ${MAGENTO_LANGUAGE:-en_US}
+      MAGENTO_CURRENCY: ${MAGENTO_CURRENCY:-EUR}
+      MAGENTO_TIMEZONE: ${MAGENTO_TIMEZONE:-Europe/Warsaw}
+      MAGENTO_USE_SECURE: ${MAGENTO_USE_SECURE:-0}
+      MYSQL_HOST: db
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: magento
+      MYSQL_USER: magento
+      MYSQL_PASSWORD: magento
+      MYSQL_ROOT_PASSWORD: root
+      OPENSEARCH_HOST: opensearch
+      OPENSEARCH_PORT: 9200
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    volumes:
+      - ./src/app/code/Colibrix/Gateway:/opt/colibrix-module:ro
+      - magento2_root:/var/www/html
+      - ./docker/scripts/entrypoint.sh:/usr/local/bin/colibrix-entrypoint:ro
+    entrypoint: ["/usr/local/bin/colibrix-entrypoint"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+
+  db:
+    image: mysql:8.0
+    container_name: colibrix-magento2-24x-db
+    command:
+      - --default-authentication-plugin=mysql_native_password
+      - --innodb-file-per-table=1
+      - --sql_mode=
+      - --log-bin-trust-function-creators=1
+    environment:
+      MYSQL_DATABASE: magento
+      MYSQL_USER: magento
+      MYSQL_PASSWORD: magento
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "33247:3306"
+    volumes:
+      - magento2_db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  opensearch:
+    image: opensearchproject/opensearch:2.11.1
+    container_name: colibrix-magento2-24x-opensearch
+    environment:
+      discovery.type: single-node
+      plugins.security.disabled: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - magento2_opensearch:/usr/share/opensearch/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: colibrix-magento2-24x-redis
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: colibrix-magento2-24x-mailhog
+    ports:
+      - "8248:8025"
+
+volumes:
+  magento2_root:
+  magento2_db:
+  magento2_opensearch:
