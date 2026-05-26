@@ -43,8 +43,7 @@ class Client
                 'message' => 'Gateway signature key is not configured.',
             ];
         }
-        $signature = hash_hmac('sha256', $json, $signatureKey);
-
+        $signature = hash('sha256', $json . $signatureKey);
         $this->helper->log('debug', 'API POST request', $this->buildSafeRequestLogContext($url, $payload, $storeId, $signature));
 
         $this->curl->setHeaders([
@@ -72,8 +71,8 @@ class Client
             ];
         }
 
-        $statusCode = (int) $this->curl->getStatus();
-        $responseBody = (string) $this->curl->getBody();
+        $statusCode = (int)$this->curl->getStatus();
+        $responseBody = (string)$this->curl->getBody();
         $decoded = json_decode($responseBody, true);
         if (!is_array($decoded)) {
             $decoded = [];
@@ -84,7 +83,7 @@ class Client
         if ($statusCode < 200 || $statusCode > 299) {
             return [
                 'success' => false,
-                'message' => !empty($decoded['message']) ? (string) $decoded['message'] : 'Payment API request failed.',
+                'message' => !empty($decoded['message']) ? (string)$decoded['message'] : 'Payment API request failed.',
                 'status_code' => $statusCode,
                 'body' => $decoded,
                 'raw_body' => $responseBody,
@@ -103,8 +102,8 @@ class Client
     {
         $context = [
             'url' => $url,
-            'project_id' => isset($payload['project_id']) ? (int) $payload['project_id'] : 0,
-            'transaction_type' => isset($payload['transaction_type']) ? (string) $payload['transaction_type'] : '',
+            'project_id' => isset($payload['project_id']) ? (int)$payload['project_id'] : 0,
+            'transaction_type' => isset($payload['transaction_type']) ? (string)$payload['transaction_type'] : '',
             'test' => !empty($payload['test']),
             'headers' => [
                 'X-API-KEY' => $this->helper->maskSecret($this->helper->getApiKey($storeId)),
@@ -113,19 +112,19 @@ class Client
         ];
 
         if (!empty($payload['payment_method']['main_type'])) {
-            $context['payment_method'] = (string) $payload['payment_method']['main_type'];
+            $context['payment_method'] = (string)$payload['payment_method']['main_type'];
         } elseif (!empty($payload['method']['type'])) {
-            $context['payment_method'] = (string) $payload['method']['type'];
+            $context['payment_method'] = (string)$payload['method']['type'];
         }
 
         if (!empty($payload['order']['tracking_id'])) {
-            $context['tracking_id'] = (string) $payload['order']['tracking_id'];
-            $context['amount'] = isset($payload['order']['amount']) ? (int) $payload['order']['amount'] : 0;
-            $context['currency'] = isset($payload['order']['currency']) ? (string) $payload['order']['currency'] : '';
+            $context['tracking_id'] = (string)$payload['order']['tracking_id'];
+            $context['amount'] = isset($payload['order']['amount']) ? (int)$payload['order']['amount'] : 0;
+            $context['currency'] = isset($payload['order']['currency']) ? (string)$payload['order']['currency'] : '';
         } else {
-            $context['tracking_id'] = isset($payload['tracking_id']) ? (string) $payload['tracking_id'] : '';
-            $context['amount'] = isset($payload['amount']) ? (int) $payload['amount'] : 0;
-            $context['currency'] = isset($payload['currency']) ? (string) $payload['currency'] : '';
+            $context['tracking_id'] = isset($payload['tracking_id']) ? (string)$payload['tracking_id'] : '';
+            $context['amount'] = isset($payload['amount']) ? (int)$payload['amount'] : 0;
+            $context['currency'] = isset($payload['currency']) ? (string)$payload['currency'] : '';
         }
 
         return $context;
@@ -136,10 +135,10 @@ class Client
         return $this->helper->filterEmpty([
             'url' => $url,
             'status_code' => $statusCode,
-            'uid' => (string) ($body['uid'] ?? $body['transaction']['uid'] ?? ''),
-            'status' => $this->helper->normalizePaymentStatus((string) ($body['status'] ?? $body['transaction']['status'] ?? '')),
-            'tracking_id' => (string) ($body['tracking_id'] ?? $body['order']['tracking_id'] ?? $body['transaction']['tracking_id'] ?? ''),
-            'message' => (string) ($body['message'] ?? ''),
+            'uid' => (string)($body['uid'] ?? $body['transaction']['uid'] ?? ''),
+            'status' => $this->helper->normalizePaymentStatus((string)($body['status'] ?? $body['transaction']['status'] ?? '')),
+            'tracking_id' => (string)($body['tracking_id'] ?? $body['order']['tracking_id'] ?? $body['transaction']['tracking_id'] ?? ''),
+            'message' => (string)($body['message'] ?? ''),
         ]);
     }
 }

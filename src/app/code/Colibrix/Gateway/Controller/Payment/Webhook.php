@@ -50,7 +50,7 @@ class Webhook extends Action implements CsrfAwareActionInterface
             return $this->respond(403);
         }
 
-        $expectedSignature = hash_hmac('sha256', $rawBody, $signatureKey);
+        $expectedSignature = hash('sha256', $rawBody . $signatureKey);
         if (!$this->helper->secureCompare($expectedSignature, $signature)) {
             $this->helper->log('error', 'Webhook signature verification failed.');
 
