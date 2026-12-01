@@ -1,0 +1,143 @@
+name: Validate, build and release module
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: >-
+          Existing tag (for example v2.5.0) to build from and attach the ZIP to
+          its GitHub release. Leave empty to only validate the selected branch.
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  MODULE_DIR: src/app/code/Colibrix/Gateway
+
+jobs:
+  quality:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php:
+          - "8.1"
+          - "8.2"
+          - "8.3"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.release_tag }}
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate module Composer metadata
+        run: composer validate --strict --no-check-version "${MODULE_DIR}/composer.json"
+
+      - name: Lint PHP sources
+        shell: bash
+        run: |
+          while IFS= read -r -d '' file; do
+            php -l "$file" >/dev/null
+          done < <(find "${MODULE_DIR}" -path "${MODULE_DIR}/Test" -prune -o -type f -name '*.php' -print0)
+
+  package:
+    name: Installable ZIP
+    needs: quality
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.release_tag }}
+
+      - name: Build installable archive
+        run: bash bin/build-package.sh
+
+      - name: Upload installable module
+        uses: actions/upload-artifact@v7
+        with:
+          name: colibrix-gateway-magento
+          path: build/colibrix-gateway-*.zip
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: package
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag')
+      || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.release_tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Download installable module
+        uses: actions/download-artifact@v7
+        with:
+          name: colibrix-gateway-magento
+          path: dist
+
+      - name: Check that the tag matches the module version
+        shell: bash
+        run: |
+          shopt -s nullglob
+          archives=(dist/colibrix-gateway-*.zip)
+
+          if [[ ${#archives[@]} -ne 1 ]]; then
+            printf 'Expected one archive in dist/, found %s\n' "${#archives[@]}" >&2
+            exit 1
+          fi
+
+          asset="${archives[0]}"
+          version="$(unzip -p "${asset}" composer.json \
+            | sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*$/\1/p' \
+            | head -n 1)"
+
+          if [[ -z "${version}" ]]; then
+            printf 'Could not read the module version from composer.json inside %s\n' "${asset}" >&2
+            exit 1
+          fi
+
+          if [[ "v${version}" != "${TAG}" ]]; then
+            printf 'Tag %s does not match module version %s in composer.json\n' "${TAG}" "${version}" >&2
+            exit 1
+          fi
+
+          printf 'VERSION=%s\nASSET=%s\n' "${version}" "${asset}" >> "${GITHUB_ENV}"
+
+      - name: Create the release if it does not exist yet
+        shell: bash
+        run: |
+          if gh release view "${TAG}" --json tagName >/dev/null 2>&1; then
+            printf 'Release %s already exists, attaching the ZIP to it\n' "${TAG}"
+          else
+            gh release create "${TAG}" \
+              --verify-tag \
+              --title "Release ${VERSION}" \
+              --generate-notes
+          fi
+
+      - name: Attach the ZIP to the release
+        run: gh release upload "${TAG}" "${ASSET}" --clobber
