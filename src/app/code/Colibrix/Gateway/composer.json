@@ -2,7 +2,7 @@
     "name": "colibrix/module-gateway",
     "description": "Colibrix Gateway payment module for Magento 2.4.x",
     "type": "magento2-module",
-    "version": "2.4.0",
+    "version": "2.5.0",
     "license": [
         "proprietary"
     ],

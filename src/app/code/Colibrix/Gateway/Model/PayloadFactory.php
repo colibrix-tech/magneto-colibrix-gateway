@@ -37,10 +37,11 @@ class PayloadFactory
         $language = substr((string) $this->localeResolver->getLocale(), 0, 2);
 
         $customerPayload = $this->buildCustomerPayload($order, $billing);
+        $projectId = $this->helper->getMethodCredentials($method, $storeId)['project_id'];
 
         if ($method === 'card') {
             return $this->helper->filterEmpty([
-                'project_id' => $this->helper->getProjectId($storeId),
+                'project_id' => $projectId,
                 'transaction_type' => 'payment',
                 'test' => $this->helper->isTestMode($storeId),
                 'notification_url' => $this->storeManager->getStore($storeId)->getUrl('colibrix/payment/webhook', ['_secure' => true]),
@@ -64,7 +65,7 @@ class PayloadFactory
         }
 
         return $this->helper->filterEmpty([
-            'project_id' => $this->helper->getProjectId($storeId),
+            'project_id' => $projectId,
             'transaction_type' => 'payment',
             'test' => $this->helper->isTestMode($storeId),
             'notification_url' => $this->storeManager->getStore($storeId)->getUrl('colibrix/payment/webhook', ['_secure' => true]),

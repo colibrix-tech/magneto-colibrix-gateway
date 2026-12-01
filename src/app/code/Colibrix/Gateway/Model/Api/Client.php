@@ -9,7 +9,7 @@ class Client
 {
     private const CONNECT_TIMEOUT = 10;
     private const REQUEST_TIMEOUT = 30;
-    private const USER_AGENT = 'ColibrixGatewayMagento2/2.4.0';
+    private const USER_AGENT = 'ColibrixGatewayMagento2/2.5.0';
 
     private Curl $curl;
     private Data $helper;
@@ -22,7 +22,7 @@ class Client
         $this->helper = $helper;
     }
 
-    public function post(string $path, array $payload, ?int $storeId = null): array
+    public function post(string $path, array $payload, string $method, ?int $storeId = null): array
     {
         $json = $this->helper->encodeStorageJson($payload);
         if ($json === '') {
@@ -34,7 +34,8 @@ class Client
 
         $baseUrl = $this->helper->getApiBaseUrl($storeId);
         $url = $baseUrl . '/' . ltrim($path, '/');
-        $signatureKey = $this->helper->getSignatureKey($storeId);
+        $credentials = $this->helper->getMethodCredentials($method, $storeId);
+        $signatureKey = $credentials['signature_key'];
         if ($signatureKey === '') {
             $this->helper->log('error', 'Signature key is not configured; refusing to call gateway.', [], $storeId);
 
@@ -44,12 +45,12 @@ class Client
             ];
         }
         $signature = hash('sha256', $json . $signatureKey);
-        $this->helper->log('debug', 'API POST request', $this->buildSafeRequestLogContext($url, $payload, $storeId, $signature));
+        $this->helper->log('debug', 'API POST request', $this->buildSafeRequestLogContext($url, $payload, $credentials['api_key'], $signature));
 
         $this->curl->setHeaders([
             'Content-Type' => 'application/json',
             'Accept' => 'application/json',
-            'X-API-KEY' => $this->helper->getApiKey($storeId),
+            'X-API-KEY' => $credentials['api_key'],
             'X-Signature' => $signature,
             'User-Agent' => self::USER_AGENT,
         ]);
@@ -98,7 +99,7 @@ class Client
         ];
     }
 
-    private function buildSafeRequestLogContext(string $url, array $payload, ?int $storeId, string $signature): array
+    private function buildSafeRequestLogContext(string $url, array $payload, string $apiKey, string $signature): array
     {
         $context = [
             'url' => $url,
@@ -106,7 +107,7 @@ class Client
             'transaction_type' => isset($payload['transaction_type']) ? (string)$payload['transaction_type'] : '',
             'test' => !empty($payload['test']),
             'headers' => [
-                'X-API-KEY' => $this->helper->maskSecret($this->helper->getApiKey($storeId)),
+                'X-API-KEY' => $this->helper->maskSecret($apiKey),
                 'X-Signature' => $this->helper->maskSecret($signature),
             ],
         ];

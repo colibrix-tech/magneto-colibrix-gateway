@@ -35,7 +35,7 @@ class Start extends Action
         $method = (string) $this->getRequest()->getParam('method');
         $order = $this->checkoutSession->getLastRealOrder();
 
-        if (!$order || !$order->getEntityId() || !$this->isAllowedMethod($method) || !$this->helper->hasRequiredConfiguration((int) $order->getStoreId())) {
+        if (!$order || !$order->getEntityId() || !$this->isAllowedMethod($method) || !$this->helper->hasMethodCredentials($method, (int) $order->getStoreId())) {
             return $this->redirectToCart((string) __('Unable to initialize payment.'));
         }
 

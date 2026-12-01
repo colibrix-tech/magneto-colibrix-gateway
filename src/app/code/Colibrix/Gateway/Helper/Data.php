@@ -12,9 +12,20 @@ use Psr\Log\LoggerInterface;
 class Data extends AbstractHelper
 {
     public const XML_PATH_GATEWAY = 'payment/colibrix_gateway/';
+    public const METHOD_CARD = 'card';
+    public const METHOD_APM = 'apm';
     public const CHECKOUT_TOKEN_TTL = 900;
     public const RETURN_TOKEN_TTL = 86400;
     public const ERROR_TOKEN_TTL = 300;
+
+    private const CREDENTIAL_PATHS = [
+        self::METHOD_CARD => self::XML_PATH_GATEWAY,
+        self::METHOD_APM => 'payment/colibrix_apm/',
+    ];
+    private const METHOD_CODES = [
+        'colibrix_card' => self::METHOD_CARD,
+        'colibrix_apm' => self::METHOD_APM,
+    ];
 
     private Json $json;
     private LoggerInterface $logger;
@@ -42,23 +53,40 @@ class Data extends AbstractHelper
         return rtrim($this->getGatewayConfig('api_base_url', $storeId), '/');
     }
 
-    public function getProjectId(?int $storeId = null): int
+    public function getMethodCredentials(string $method, ?int $storeId = null): array
     {
-        return (int) $this->getGatewayConfig('project_id', $storeId);
+        $path = self::CREDENTIAL_PATHS[$method] ?? null;
+        if ($path === null) {
+            return ['project_id' => 0, 'api_key' => '', 'signature_key' => ''];
+        }
+
+        return [
+            'project_id' => (int) trim((string) $this->scopeConfig->getValue($path . 'project_id', 'store', $storeId)),
+            'api_key' => $this->getSecret($path . 'api_key', $storeId),
+            'signature_key' => $this->getSecret($path . 'signature_key', $storeId),
+        ];
     }
 
-    public function getApiKey(?int $storeId = null): string
+    public function hasMethodCredentials(string $method, ?int $storeId = null): bool
     {
-        $value = $this->getGatewayConfig('api_key', $storeId);
+        $credentials = $this->getMethodCredentials($method, $storeId);
 
-        return $value === '' ? '' : (string) $this->encryptor->decrypt($value);
+        return $credentials['project_id'] > 0
+            && $credentials['api_key'] !== ''
+            && $credentials['signature_key'] !== ''
+            && $this->getApiBaseUrl($storeId) !== '';
     }
 
-    public function getSignatureKey(?int $storeId = null): string
+    public function isMethodActive(string $method, ?int $storeId = null): bool
     {
-        $value = $this->getGatewayConfig('signature_key', $storeId);
+        $code = array_search($method, self::METHOD_CODES, true);
 
-        return $value === '' ? '' : (string) $this->encryptor->decrypt($value);
+        return $code !== false && $this->scopeConfig->isSetFlag('payment/' . $code . '/active', 'store', $storeId);
+    }
+
+    public function getMethodByPaymentCode(string $code): string
+    {
+        return self::METHOD_CODES[$code] ?? '';
     }
 
     public function isTestMode(?int $storeId = null): bool
@@ -69,14 +97,6 @@ class Data extends AbstractHelper
     public function isDebugMode(?int $storeId = null): bool
     {
         return $this->scopeConfig->isSetFlag(self::XML_PATH_GATEWAY . 'debug_mode', 'store', $storeId);
-    }
-
-    public function hasRequiredConfiguration(?int $storeId = null): bool
-    {
-        return $this->getProjectId($storeId) > 0
-            && $this->getApiKey($storeId) !== ''
-            && $this->getSignatureKey($storeId) !== ''
-            && $this->getApiBaseUrl($storeId) !== '';
     }
 
     public function buildTrackingId(OrderInterface $order): string
@@ -258,6 +278,13 @@ class Data extends AbstractHelper
         }
 
         return $context;
+    }
+
+    private function getSecret(string $path, ?int $storeId): string
+    {
+        $value = (string) $this->scopeConfig->getValue($path, 'store', $storeId);
+
+        return $value === '' ? '' : trim((string) $this->encryptor->decrypt($value));
     }
 
     public function maskSecret(string $value): string

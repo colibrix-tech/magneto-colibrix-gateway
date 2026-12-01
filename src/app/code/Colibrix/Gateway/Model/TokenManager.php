@@ -32,7 +32,7 @@ class TokenManager
             $method,
             $expires,
             $nonce,
-        ], (int) $order->getStoreId());
+        ], $method, (int) $order->getStoreId());
 
         $this->repository->createToken([
             'purpose' => 'checkout',
@@ -62,7 +62,7 @@ class TokenManager
             $method,
             $expires,
             $nonce,
-        ], (int) $order->getStoreId());
+        ], $method, (int) $order->getStoreId());
 
         if (!$this->helper->secureCompare($expected, $token)) {
             return false;
@@ -79,7 +79,7 @@ class TokenManager
             $this->getOrderTokenKey($order),
             $method,
             $expires,
-        ], (int) $order->getStoreId());
+        ], $method, (int) $order->getStoreId());
 
         $this->repository->createToken([
             'purpose' => 'return',
@@ -111,7 +111,7 @@ class TokenManager
             $this->getOrderTokenKey($order),
             $method,
             $expires,
-        ], (int) $order->getStoreId());
+        ], $method, (int) $order->getStoreId());
 
         if (!$this->helper->secureCompare($expected, $token)) {
             return false;
@@ -120,34 +120,40 @@ class TokenManager
         return $this->repository->consumeToken('return', $token);
     }
 
-    public function buildSignedErrorMessageParams(string $message, ?int $storeId = null): array
+    public function buildSignedErrorMessageParams(string $message, string $method, ?int $storeId = null): array
     {
         $encoded = base64_encode($message);
         $expires = time() + Data::ERROR_TOKEN_TTL;
 
         return [
+            'method' => $method,
             'message' => $encoded,
             'message_expires' => $expires,
-            'message_token' => $this->generateSignedToken('error_message', [$encoded, $expires], $storeId),
+            'message_token' => $this->generateSignedToken('error_message', [$method, $encoded, $expires], $method, $storeId),
         ];
     }
 
-    public function isValidSignedErrorMessage(string $message, int $expires, string $token, ?int $storeId = null): bool
+    public function isValidSignedErrorMessage(string $message, int $expires, string $token, string $method, ?int $storeId = null): bool
     {
         if ($message === '' || $token === '' || $expires < time()) {
             return false;
         }
 
-        $expected = $this->generateSignedToken('error_message', [$message, $expires], $storeId);
+        $expected = $this->generateSignedToken('error_message', [$method, $message, $expires], $method, $storeId);
 
-        return $this->helper->secureCompare($expected, $token);
+        return $expected !== '' && $this->helper->secureCompare($expected, $token);
     }
 
-    public function generateSignedToken(string $purpose, array $parts, ?int $storeId = null): string
+    public function generateSignedToken(string $purpose, array $parts, string $method, ?int $storeId = null): string
     {
+        $signatureKey = $this->helper->getMethodCredentials($method, $storeId)['signature_key'];
+        if ($signatureKey === '') {
+            return '';
+        }
+
         array_unshift($parts, $purpose);
 
-        return hash_hmac('sha256', implode('|', array_map('strval', $parts)), $this->helper->getSignatureKey($storeId));
+        return hash_hmac('sha256', implode('|', array_map('strval', $parts)), $signatureKey);
     }
 
     private function getOrderTokenKey(OrderInterface $order): string

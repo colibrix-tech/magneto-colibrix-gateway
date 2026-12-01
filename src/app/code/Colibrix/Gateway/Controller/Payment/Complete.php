@@ -52,7 +52,8 @@ class Complete extends Action
         if ($encodedMessage !== '') {
             $expires = (int) $this->getRequest()->getParam('message_expires');
             $messageToken = (string) $this->getRequest()->getParam('message_token');
-            if ($this->tokenManager->isValidSignedErrorMessage($encodedMessage, $expires, $messageToken)) {
+            $messageMethod = (string) $this->getRequest()->getParam('method');
+            if ($this->tokenManager->isValidSignedErrorMessage($encodedMessage, $expires, $messageToken, $messageMethod)) {
                 $decoded = base64_decode($encodedMessage, true);
 
                 return $this->renderMessage(is_string($decoded) ? $decoded : (string) __('Payment failed.'), true);

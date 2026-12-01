@@ -61,7 +61,7 @@ class Redirect extends Action
         }
 
         $order = $this->loadOrderByIncrementId($incrementId);
-        if ($order === null || !$this->helper->hasRequiredConfiguration((int) $order->getStoreId())) {
+        if ($order === null || !$this->helper->hasMethodCredentials($method, (int) $order->getStoreId())) {
             return $this->redirectToCart((string) __('Unable to initialize payment.'));
         }
 
@@ -86,7 +86,7 @@ class Redirect extends Action
         }
 
         $payload = $this->payloadFactory->buildPaymentPayload($order, $method);
-        $apiResponse = $this->apiClient->post($method === 'card' ? '/payment_page' : '/apm/payment', $payload, (int) $order->getStoreId());
+        $apiResponse = $this->apiClient->post($method === 'card' ? '/payment_page' : '/apm/payment', $payload, $method, (int) $order->getStoreId());
 
         if (empty($apiResponse['success'])) {
             $this->helper->log('error', 'Payment initialization failed.', [
@@ -183,9 +183,8 @@ class Redirect extends Action
 
     private function redirectToPaymentError(string $incrementId, string $method, string $resultState, string $message): RedirectResult
     {
-        $params = $this->tokenManager->buildSignedErrorMessageParams($message);
+        $params = $this->tokenManager->buildSignedErrorMessageParams($message, $method);
         $params['order'] = $incrementId;
-        $params['method'] = $method;
         $params['result'] = $resultState;
 
         $result = $this->resultRedirectFactory->create();

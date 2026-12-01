@@ -20,8 +20,12 @@ Magento 2.4.x payment module with two hosted redirect methods:
    - `bin/magento setup:upgrade`
    - `bin/magento cache:flush`
 3. Open `Stores -> Configuration -> Sales -> Payment Methods`.
-4. Configure `Colibrix Gateway - General`.
-5. Enable `Colibrix Gateway - Card` and/or `Colibrix Gateway - APM`.
+4. Configure `Colibrix Gateway - General`: `API Base URL`, `Test Mode`, `Debug Logging`.
+5. Enable `Colibrix Gateway - Card` and/or `Colibrix Gateway - APM`. Each method has its own `Project ID`, `API Key` and `Signature Key`. A method is shown at checkout only when these three values are set.
+
+## Upgrade to 2.5.0
+
+APM has its own Project ID, API Key and Signature Key. They are empty after the update, and APM is not shown at checkout until you enter them. The Card method keeps the values that were saved before the update. A callback for an APM order created before the update fails when the APM credentials are empty.
 
 ## Endpoints
 

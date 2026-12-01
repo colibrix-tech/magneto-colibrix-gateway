@@ -37,22 +37,14 @@ class Webhook extends Action implements CsrfAwareActionInterface
     public function execute(): Raw
     {
         $rawBody = (string) $this->getRequest()->getContent();
-        $signature = (string) $this->getRequest()->getHeader('X-Signature');
+        $signature = trim((string) $this->getRequest()->getHeader('X-Signature'));
 
         if ($rawBody === '') {
             return $this->respond(400);
         }
 
-        $signatureKey = $this->helper->getSignatureKey();
-        if ($signatureKey === '' || $signature === '') {
-            $this->helper->log('error', 'Webhook signature verification failed (missing key or header).');
-
-            return $this->respond(403);
-        }
-
-        $expectedSignature = hash('sha256', $rawBody . $signatureKey);
-        if (!$this->helper->secureCompare($expectedSignature, $signature)) {
-            $this->helper->log('error', 'Webhook signature verification failed.');
+        if ($signature === '') {
+            $this->helper->log('error', 'Webhook signature verification failed (missing header).');
 
             return $this->respond(403);
         }
@@ -63,6 +55,29 @@ class Webhook extends Action implements CsrfAwareActionInterface
         }
 
         $normalized = $this->helper->normalizeWebhookPayload($payload);
+        $order = $this->orderStateManager->findOrderForWebhook($normalized);
+        $payment = $order ? $order->getPayment() : null;
+        $method = $payment ? $this->helper->getMethodByPaymentCode((string) $payment->getMethod()) : '';
+        if ($order === null || $method === '') {
+            $this->helper->log('debug', 'Webhook order not found.', [
+                'tracking_id' => (string) ($normalized['tracking_id'] ?? ''),
+                'uid' => (string) ($normalized['uid'] ?? ''),
+            ]);
+
+            return $this->respond(200, 'ok');
+        }
+
+        $storeId = (int) $order->getStoreId();
+        $signatureKey = $this->helper->getMethodCredentials($method, $storeId)['signature_key'];
+        if ($signatureKey === '' || !$this->helper->secureCompare(hash('sha256', $rawBody . $signatureKey), $signature)) {
+            $this->helper->log('error', 'Webhook signature verification failed.', [
+                'order_id' => (int) $order->getEntityId(),
+                'method' => $method,
+            ], $storeId);
+
+            return $this->respond(403);
+        }
+
         $eventId = (string) ($normalized['event_id'] ?? '');
         if ($eventId !== '' && $this->repository->isWebhookEventIdProcessed($eventId)) {
             $this->helper->log('debug', 'Webhook event_id already processed.', ['event_id' => $eventId]);
@@ -80,13 +95,6 @@ class Webhook extends Action implements CsrfAwareActionInterface
             'occurred_at' => (string) ($normalized['occurred_at'] ?? ''),
         ])) {
             $this->helper->log('debug', 'Rejected replayed webhook body.', ['body_digest' => $bodyDigest]);
-
-            return $this->respond(200, 'ok');
-        }
-
-        $order = $this->orderStateManager->findOrderForWebhook($normalized);
-        if ($order === null) {
-            $this->repository->markWebhookEventProcessed($bodyDigest, 'ignored_order_not_found');
 
             return $this->respond(200, 'ok');
         }
